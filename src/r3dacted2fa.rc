@@ -59,10 +59,28 @@ BEGIN
     AUTORADIOBUTTON "N&one: secrets saved as plain text (insecure)", IDC_PROT_NONE, 14, 139, 244, 10
     LTEXT           "Anyone who can read accounts.dat can copy your 2FA secrets.", IDC_PROT_WARN, 26, 151, 232, 8, WS_GROUP
     PUSHBUTTON      "C&hange master password...", IDC_CHANGEPW, 14, 163, 100, 14, WS_GROUP | WS_TABSTOP
-    LTEXT           "Data folder:", -1, 7, 191, 50, 8
+    LTEXT           "Saved in:", -1, 7, 191, 50, 8
     EDITTEXT        IDC_DATAPATH, 60, 189, 203, 14, ES_AUTOHSCROLL | ES_READONLY
     DEFPUSHBUTTON   "OK", IDOK, 159, 211, 50, 14
     PUSHBUTTON      "Cancel", IDCANCEL, 213, 211, 50, 14
+END
+
+IDD_FIRSTRUN DIALOGEX 0, 0, 260, 180
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "r3dacted2FA - protect your accounts"
+FONT 8, "MS Shell Dlg 2", 0, 0, 0x1
+BEGIN
+    LTEXT           "How should r3dacted2FA protect the 2FA secrets you add? You can change this later in Settings.", -1, 7, 7, 246, 17
+    AUTORADIOBUTTON "&Windows account (DPAPI)", IDC_PROT_DPAPI, 7, 30, 246, 10, WS_GROUP | WS_TABSTOP
+    LTEXT           "Only this Windows user on this PC can open them. Saved in your user profile (%APPDATA%\\r3dacted2FA), not next to the program.", -1, 19, 41, 234, 17
+    AUTORADIOBUTTON "&Master password", IDC_PROT_PASSWORD, 7, 64, 246, 10
+    LTEXT           "Works on any PC; you type the password at every start. Portable: saved next to r3dacted2FA.exe.", -1, 19, 75, 234, 17
+    AUTORADIOBUTTON "N&one (insecure)", IDC_PROT_NONE, 7, 98, 246, 10
+    LTEXT           "Plain text, saved next to r3dacted2FA.exe. Anyone who can read the file can copy your secrets.", -1, 19, 109, 234, 17
+    LTEXT           "This folder isn't writable, so every option saves in your user profile.", IDC_FR_NOTE, 7, 134, 246, 17, WS_GROUP
+    DEFPUSHBUTTON   "OK", IDOK, 149, 159, 50, 14, WS_GROUP
+    PUSHBUTTON      "Exit", IDCANCEL, 203, 159, 50, 14
 END
 
 IDD_PASSWORD DIALOGEX 0, 0, 230, 104

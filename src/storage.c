@@ -1,6 +1,10 @@
-/* Accounts are stored in accounts.dat next to r3dacted2FA.exe (or in
-   %APPDATA%\r3dacted2FA if that folder is read-only). Settings are a plain INI
-   file next to it.
+/* Where accounts.dat lives depends on how it is protected:
+     PROT_DPAPI              %APPDATA%\r3dacted2FA, since only this Windows user
+                             can open it anyway
+     PROT_PASSWORD/PROT_NONE next to r3dacted2FA.exe (portable), or
+                             %APPDATA%\r3dacted2FA if that folder is read-only
+   Saving moves the file (and settings.ini, a plain INI file kept beside it)
+   when the protection changes.
 
    accounts.dat layout:
      "V2FAFILE" (8 bytes), version (1 byte, = 1), protection mode (1 byte), payload
@@ -35,9 +39,12 @@
 #define PBKDF2_ITERATIONS 300000   /* stored per file, so it can be raised later */
 #define DEFAULT_SERVERS L"gateway, pool.ntp.org, time.nist.gov"
 
-static wchar_t g_dir[MAX_PATH];
+static wchar_t g_portdir[MAX_PATH];   /* next to the exe; "" if not writable */
+static wchar_t g_userdir[MAX_PATH];   /* %APPDATA%\r3dacted2FA; "" if unknown */
+static wchar_t g_dir[MAX_PATH];       /* where the files are now */
 static wchar_t g_accfile[MAX_PATH];
 static wchar_t g_inifile[MAX_PATH];
+static int g_found;                   /* accounts.dat exists in g_dir */
 
 static const char g_entropy[] = "r3dacted2FA-accounts-v1";
 
@@ -65,54 +72,55 @@ static int dir_writable(const wchar_t *dir)
     return 1;
 }
 
-/* Moves accounts.dat/settings.ini from the old %APPDATA%\r3dacted2FA location
-   into the portable folder, if the portable folder doesn't have them yet. */
-static void migrate_from(const wchar_t *olddir)
+static int file_in(const wchar_t *dir, const wchar_t *name)
 {
-    static const wchar_t *names[] = { L"accounts.dat", L"settings.ini" };
-    wchar_t from[MAX_PATH], to[MAX_PATH];
-    int i;
-    for (i = 0; i < 2; i++) {
-        _snwprintf(from, MAX_PATH, L"%s\\%s", olddir, names[i]);
-        _snwprintf(to, MAX_PATH, L"%s\\%s", g_dir, names[i]);
-        from[MAX_PATH - 1] = 0;
-        to[MAX_PATH - 1] = 0;
-        if (GetFileAttributesW(to) == INVALID_FILE_ATTRIBUTES &&
-            GetFileAttributesW(from) != INVALID_FILE_ATTRIBUTES)
-            MoveFileExW(from, to, MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
-    }
-    RemoveDirectoryW(olddir);  /* only succeeds if it is now empty */
+    wchar_t p[MAX_PATH];
+    if (!dir[0]) return 0;
+    _snwprintf(p, MAX_PATH, L"%s\\%s", dir, name);
+    p[MAX_PATH - 1] = 0;
+    return GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES;
 }
 
 int storage_init(void)
 {
-    wchar_t exedir[MAX_PATH], appdata[MAX_PATH], *slash;
-    int have_appdata = 0;
+    wchar_t exedir[MAX_PATH], *slash;
 
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appdata))) {
-        lstrcatW(appdata, L"\\r3dacted2FA");
-        have_appdata = 1;
-    }
-
-    /* Portable: keep the data next to r3dacted2FA.exe. */
+    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, g_userdir)))
+        lstrcatW(g_userdir, L"\\r3dacted2FA");
+    else
+        g_userdir[0] = 0;
     if (GetModuleFileNameW(NULL, exedir, MAX_PATH) && (slash = wcsrchr(exedir, L'\\')) != NULL) {
         *slash = 0;
-        if (dir_writable(exedir)) {
-            set_paths(exedir);
-            if (have_appdata && lstrcmpiW(appdata, exedir) != 0)
-                migrate_from(appdata);
-            return 1;
-        }
+        if (dir_writable(exedir)) lstrcpynW(g_portdir, exedir, MAX_PATH);
     }
+    if (!g_portdir[0] && !g_userdir[0]) return 0;
 
-    /* Folder is read-only (e.g. Program Files): fall back to %APPDATA%. */
-    if (!have_appdata) return 0;
-    CreateDirectoryW(appdata, NULL);
-    set_paths(appdata);
+    /* use the existing file; a portable copy wins over the profile one */
+    if (file_in(g_portdir, L"accounts.dat")) { set_paths(g_portdir); g_found = 1; }
+    else if (file_in(g_userdir, L"accounts.dat")) { set_paths(g_userdir); g_found = 1; }
+    /* no accounts yet: start where settings.ini is, if anywhere; the first
+       save moves it to the folder that matches the chosen protection */
+    else if (file_in(g_portdir, L"settings.ini")) set_paths(g_portdir);
+    else set_paths(g_userdir[0] ? g_userdir : g_portdir);
     return 1;
 }
 
 const wchar_t *storage_dir(void) { return g_dir; }
+int storage_has_accounts(void) { return g_found; }
+int storage_portable(void) { return g_portdir[0] != 0; }
+
+void storage_cleanup(void)
+{
+    /* the profile folder is left empty after moving to portable when
+       something (antivirus, indexer) still held the deleted file */
+    if (g_userdir[0] && lstrcmpiW(g_dir, g_userdir) != 0) RemoveDirectoryW(g_userdir);
+}
+
+const wchar_t *storage_dir_for(int mode)
+{
+    if (mode == PROT_DPAPI) return g_userdir[0] ? g_userdir : g_portdir;
+    return g_portdir[0] ? g_portdir : g_userdir;
+}
 
 static void set_err(wchar_t *err, int errlen, const wchar_t *msg)
 {
@@ -379,7 +387,7 @@ int accounts_load(Account **out, int *count, Protection *prot, const wchar_t *pa
 
 /* ---------- save ---------- */
 
-static int write_atomic(const unsigned char *data, DWORD len, wchar_t *err, int errlen)
+static int write_atomic(const wchar_t *path, const unsigned char *data, DWORD len, wchar_t *err, int errlen)
 {
     wchar_t tmp[MAX_PATH];
     HANDLE h;
@@ -387,7 +395,7 @@ static int write_atomic(const unsigned char *data, DWORD len, wchar_t *err, int 
     int ok;
 
     /* write to a temp file, then swap it in so a crash can't truncate the data */
-    _snwprintf(tmp, MAX_PATH, L"%s.tmp", g_accfile);
+    _snwprintf(tmp, MAX_PATH, L"%s.tmp", path);
     tmp[MAX_PATH - 1] = 0;
     h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE) {
@@ -402,11 +410,48 @@ static int write_atomic(const unsigned char *data, DWORD len, wchar_t *err, int 
         DeleteFileW(tmp);
         return 0;
     }
-    if (!MoveFileExW(tmp, g_accfile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!MoveFileExW(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         set_err(err, errlen, L"Could not replace accounts.dat");
         DeleteFileW(tmp);
         return 0;
     }
+    return 1;
+}
+
+/* Writes the file into the folder that matches its protection. If that is a
+   different folder than before, settings.ini comes along and the old
+   accounts.dat is deleted (only after the new one is safely written). */
+static int write_to_home(int mode, const unsigned char *data, DWORD len, wchar_t *err, int errlen)
+{
+    const wchar_t *target = storage_dir_for(mode);
+    wchar_t newacc[MAX_PATH], newini[MAX_PATH], olddir[MAX_PATH];
+    int moving = lstrcmpiW(target, g_dir) != 0;
+
+    _snwprintf(newacc, MAX_PATH, L"%s\\accounts.dat", target);
+    _snwprintf(newini, MAX_PATH, L"%s\\settings.ini", target);
+    newacc[MAX_PATH - 1] = 0;
+    newini[MAX_PATH - 1] = 0;
+    if (moving && file_in(target, L"accounts.dat")) {
+        /* probably another copy's accounts: never overwrite them */
+        _snwprintf(err, errlen, L"There is already an accounts.dat in %s (maybe from another copy of "
+                   L"r3dacted2FA). Move or delete it first, then try again", target);
+        err[errlen - 1] = 0;
+        return 0;
+    }
+    CreateDirectoryW(target, NULL);   /* %APPDATA%\r3dacted2FA may not exist yet */
+    if (!write_atomic(newacc, data, len, err, errlen)) return 0;
+
+    if (moving) {
+        lstrcpynW(olddir, g_dir, MAX_PATH);
+        /* Windows keeps INI files open in a cache; flush it so the file can move */
+        WritePrivateProfileStringW(NULL, NULL, NULL, g_inifile);
+        if (file_in(olddir, L"settings.ini"))
+            MoveFileExW(g_inifile, newini, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH);
+        if (g_found) DeleteFileW(g_accfile);
+        if (lstrcmpiW(olddir, g_userdir) == 0) RemoveDirectoryW(olddir);  /* only if now empty */
+        set_paths(target);
+    }
+    g_found = 1;
     return 1;
 }
 
@@ -464,7 +509,7 @@ int accounts_save(const Account *acc, int count, const Protection *prot, wchar_t
     if (prot->mode == PROT_PASSWORD)
         hmac_sha1(prot->mac_key, sizeof(prot->mac_key), out, outlen - MAC_LEN, out + outlen - MAC_LEN);
 
-    ok = write_atomic(out, (DWORD)outlen, err, errlen);
+    ok = write_to_home(prot->mode, out, (DWORD)outlen, err, errlen);
 
 done:
     SecureZeroMemory(text, textlen);

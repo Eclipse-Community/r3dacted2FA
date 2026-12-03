@@ -27,18 +27,24 @@ If a firewall (COMODO etc.) asks, allow outbound UDP port 123 for `r3dacted2FA.e
 
 ## Storage
 
-The app is portable: it keeps `accounts.dat` and `settings.ini` in the same folder as `r3dacted2FA.exe`. Settings shows that folder.
+On first launch the app asks how to protect your accounts. The choice also decides where `accounts.dat` and `settings.ini` are kept:
 
-- If that folder isn't writable (for example under Program Files), the files go to `%APPDATA%\r3dacted2FA` instead.
-- Older versions stored the files in `%APPDATA%\r3dacted2FA`. They are moved next to the exe automatically on first launch.
+| Protection | Saved in | Why |
+|---|---|---|
+| **Windows account (DPAPI)** | `%APPDATA%\r3dacted2FA` | Only this Windows user on this PC can open it, so it belongs in that user's profile. |
+| **Master password** | next to `r3dacted2FA.exe` (portable) | Works on any PC, so it travels with the exe. |
+| **None** | next to `r3dacted2FA.exe` (portable) | Plain text, readable anywhere. |
+
+- You can change the protection later in Settings, which shows where the file will be saved. Switching re-saves `accounts.dat` straight away and moves both files to the matching folder.
+- If the exe's folder isn't writable (for example under Program Files), every option saves in `%APPDATA%\r3dacted2FA`.
+- At startup the app uses `accounts.dat` from next to the exe if there is one, otherwise the one in `%APPDATA%\r3dacted2FA`. A file in the wrong folder for its protection is moved, and the app tells you.
+- A move never overwrites an `accounts.dat` that is already in the destination (for example one from another copy of the app). You get an error instead.
 
 ### Account file protection
 
-Pick one in Settings. Switching re-saves `accounts.dat` straight away.
-
-- **Windows account (DPAPI)**, the default: only the same Windows user on the same PC can open the file. If you copy the folder to another PC, the settings come along but the accounts don't.
-- **Master password**: the file is encrypted with AES-256-CTR. The key comes from your password via PBKDF2-HMAC-SHA1 (300,000 iterations, random salt), and an HMAC-SHA1 detects tampering. It works on any PC, and the app asks for the password at every start. If you forget the password, the accounts can't be recovered.
-- **None**: secrets are saved as plain text. Anyone who can read the file can generate your codes. The app warns you before switching to this.
+- **Windows account (DPAPI)**: only the same Windows user on the same PC can open the file.
+- **Master password**: the file is encrypted with AES-256-CTR. The key comes from your password via PBKDF2-HMAC-SHA1 (300,000 iterations, random salt), and an HMAC-SHA1 detects tampering. The app asks for the password at every start. If you forget the password, the accounts can't be recovered.
+- **None**: secrets are saved as plain text. Anyone who can read the file can generate your codes. The app warns you before you choose this.
 
 ## r3dacted Time Sync (companion app)
 

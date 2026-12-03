@@ -725,6 +725,68 @@ static int prompt_new_password(HWND owner, Protection *p)
     return ok;
 }
 
+static int confirm_no_protection(HWND owner)
+{
+    return MessageBoxW(owner, L"Without protection your 2FA secrets are saved as plain text in "
+                              L"accounts.dat.\n\nAnyone or any program that can read that file can "
+                              L"generate your codes. Turn protection off anyway?",
+                       L"r3dacted2FA", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
+}
+
+/* ---------- first run: choose the protection ---------- */
+
+#define FIRSTRUN_MODE(m) (100 + (m))   /* dialog result for a chosen mode */
+
+static INT_PTR CALLBACK firstrun_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        set_window_icons(h);
+        CheckRadioButton(h, IDC_PROT_DPAPI, IDC_PROT_NONE, IDC_PROT_DPAPI);
+        ShowWindow(GetDlgItem(h, IDC_FR_NOTE), storage_portable() ? SW_HIDE : SW_SHOW);
+        SetForegroundWindow(h);
+        SetFocus(GetDlgItem(h, IDC_PROT_DPAPI));
+        return FALSE;
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            int mode = IsDlgButtonChecked(h, IDC_PROT_PASSWORD) ? PROT_PASSWORD :
+                       IsDlgButtonChecked(h, IDC_PROT_NONE) ? PROT_NONE : PROT_DPAPI;
+            EndDialog(h, FIRSTRUN_MODE(mode));
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) {
+            EndDialog(h, IDCANCEL);
+            return TRUE;
+        }
+        break;
+    }
+    return FALSE;
+}
+
+/* No accounts file yet: ask how to protect it, then create it (empty) in
+   the matching folder. 0 if the user chose Exit. */
+static int first_run(void)
+{
+    for (;;) {
+        INT_PTR r = DialogBoxParamW(g_inst, MAKEINTRESOURCEW(IDD_FIRSTRUN), NULL, firstrun_proc, 0);
+        wchar_t err[512];
+        int mode;
+
+        if (r < FIRSTRUN_MODE(PROT_NONE) || r > FIRSTRUN_MODE(PROT_PASSWORD)) return 0;
+        mode = (int)(r - FIRSTRUN_MODE(0));
+        SecureZeroMemory(&g_prot, sizeof(g_prot));
+        g_prot.mode = mode;
+        if (mode == PROT_PASSWORD && !prompt_new_password(NULL, &g_prot)) continue;
+        if (mode == PROT_NONE && !confirm_no_protection(NULL)) continue;
+        if (!accounts_save(NULL, 0, &g_prot, err, 512)) {
+            MessageBoxW(NULL, err, L"r3dacted2FA - could not create accounts.dat", MB_ICONERROR);
+            return 0;
+        }
+        return 1;
+    }
+}
+
 /* ---------- Settings dialog ---------- */
 
 static Protection s_newprot;   /* protection being edited in the Settings dialog */
@@ -736,6 +798,8 @@ static void prot_ui(HWND h)
     CheckRadioButton(h, IDC_PROT_DPAPI, IDC_PROT_NONE, id);
     EnableWindow(GetDlgItem(h, IDC_CHANGEPW), s_newprot.mode == PROT_PASSWORD);
     ShowWindow(GetDlgItem(h, IDC_PROT_WARN), s_newprot.mode == PROT_NONE ? SW_SHOW : SW_HIDE);
+    /* the folder follows the protection: show where it will be saved */
+    SetDlgItemTextW(h, IDC_DATAPATH, storage_dir_for(s_newprot.mode));
 }
 
 static int prot_changed(const Protection *a, const Protection *b)
@@ -757,7 +821,6 @@ static INT_PTR CALLBACK settings_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
         _snwprintf(num, 32, L"%.3f", (double)g_set.manual_offset_ms / 1000.0);
         num[31] = 0;
         SetDlgItemTextW(h, IDC_OFFSET, num);
-        SetDlgItemTextW(h, IDC_DATAPATH, storage_dir());
         s_newprot = g_prot;
         if (s_newprot.mode == PROT_UNSET) s_newprot.mode = PROT_DPAPI;
         prot_ui(h);
@@ -782,11 +845,7 @@ static INT_PTR CALLBACK settings_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             prot_ui(h);
             return TRUE;
         case IDC_PROT_NONE:
-            if (s_newprot.mode != PROT_NONE &&
-                MessageBoxW(h, L"Without protection your 2FA secrets are saved as plain text in "
-                               L"accounts.dat.\n\nAnyone or any program that can read that file can "
-                               L"generate your codes. Turn protection off anyway?",
-                            L"Settings", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES)
+            if (s_newprot.mode != PROT_NONE && confirm_no_protection(h))
                 s_newprot.mode = PROT_NONE;
             prot_ui(h);
             return TRUE;
@@ -815,12 +874,15 @@ static INT_PTR CALLBACK settings_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
                 SecureZeroMemory(s_newprot.mac_key, sizeof(s_newprot.mac_key));
             }
             if (prot_changed(&s_newprot, &g_prot)) {
-                wchar_t err[512];
+                wchar_t err[512], before[MAX_PATH];
+                lstrcpynW(before, storage_dir(), MAX_PATH);
                 if (!accounts_save(g_acc, g_count, &s_newprot, err, 512)) {
                     MessageBoxW(h, err, L"r3dacted2FA - save failed", MB_ICONERROR);
                     return TRUE;
                 }
                 g_prot = s_newprot;
+                if (lstrcmpiW(before, storage_dir()) != 0)
+                    set_status(L"Accounts moved to %s.", storage_dir());
             }
             SecureZeroMemory(&s_newprot, sizeof(s_newprot));
             GetDlgItemTextW(h, IDC_SERVERS, g_set.servers, 1024);
@@ -1042,7 +1104,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
         MessageBoxW(NULL, L"Could not find a writable folder for the accounts file.", L"r3dacted2FA", MB_ICONERROR);
         return 1;
     }
-    settings_load(&g_set);
+    if (!storage_has_accounts()) {
+        if (!first_run()) {
+            WSACleanup();
+            if (mutex) CloseHandle(mutex);
+            return 0;
+        }
+    }
     rc = accounts_load(&g_acc, &g_count, &g_prot, NULL, err, 512);
     while (rc == STORAGE_NEED_PASSWORD || rc == STORAGE_BAD_PASSWORD) {
         PwRequest rq;
@@ -1069,6 +1137,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
         return 1;
     }
 
+    /* e.g. a DPAPI file next to the exe: move it where its protection belongs */
+    if (lstrcmpiW(storage_dir_for(g_prot.mode), storage_dir()) != 0) {
+        wchar_t msg[1400], before[MAX_PATH];
+        int moved;
+        lstrcpynW(before, storage_dir(), MAX_PATH);
+        moved = accounts_save(g_acc, g_count, &g_prot, err, 512);
+        if (moved)
+            _snwprintf(msg, 1400, L"Your accounts were moved from\n%s\nto\n%s\n\n%s", before, storage_dir(),
+                       g_prot.mode == PROT_DPAPI
+                           ? L"They are protected with your Windows account, which only works for this "
+                             L"user on this PC, so they're kept in your user profile."
+                           : L"Files with a master password or no protection are portable, so they're "
+                             L"kept next to r3dacted2FA.exe.");
+        else
+            _snwprintf(msg, 1400, L"Your accounts should be moved to\n%s\nbut that failed:\n%s.\n\n"
+                       L"They stay in %s for now.", storage_dir_for(g_prot.mode), err, before);
+        msg[1399] = 0;
+        MessageBoxW(NULL, msg, L"r3dacted2FA", moved ? MB_ICONINFORMATION : MB_ICONWARNING);
+    }
+    settings_load(&g_set);
+
     DialogBoxParamW(inst, MAKEINTRESOURCEW(IDD_MAIN), NULL, main_proc, 0);
 
     if (g_acc) {
@@ -1076,6 +1165,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, LPWSTR cmd, int show)
         free(g_acc);
     }
     SecureZeroMemory(&g_prot, sizeof(g_prot));
+    storage_cleanup();
     if (g_listfont) DeleteObject(g_listfont);
     WSACleanup();
     if (mutex) CloseHandle(mutex);

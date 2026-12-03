@@ -46,14 +46,23 @@ typedef struct {
 #define STORAGE_NEED_PASSWORD (-1)   /* file uses a master password; pass one */
 #define STORAGE_BAD_PASSWORD  (-2)
 
+/* Finds the existing accounts.dat (next to the exe first, then in
+   %APPDATA%\r3dacted2FA). 0 if neither folder is usable. */
 int storage_init(void);
-const wchar_t *storage_dir(void);
+const wchar_t *storage_dir(void);        /* folder in use now */
+int storage_has_accounts(void);          /* 0 on first run */
+int storage_portable(void);              /* the exe's folder is writable */
+/* Folder a file with this protection belongs in: %APPDATA%\r3dacted2FA for
+   DPAPI, next to the exe (if writable) for a master password or none. */
+const wchar_t *storage_dir_for(int mode);
+void storage_cleanup(void);              /* at exit: drop an empty profile folder */
 
 /* Loads accounts.dat. A missing file is STORAGE_OK with 0 accounts. On
    success prot->mode is the file's protection (and keys, for a password).
    password may be NULL; STORAGE_NEED_PASSWORD then means "ask and retry". */
 int accounts_load(Account **out, int *count, Protection *prot, const wchar_t *password,
                   wchar_t *err, int errlen);
+/* Saves into storage_dir_for(prot->mode), moving the files there if needed. */
 int accounts_save(const Account *acc, int count, const Protection *prot, wchar_t *err, int errlen);
 
 /* Picks a new random salt and derives keys from password (slow on purpose). */

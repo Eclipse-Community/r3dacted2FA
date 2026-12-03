@@ -3,6 +3,7 @@
 #define IDD_ADD         102
 #define IDD_SETTINGS    103
 #define IDD_PASSWORD    104
+#define IDD_FIRSTRUN    105
 
 #define IDC_LIST        1001
 #define IDC_ADD         1002
@@ -34,3 +35,5 @@
 #define IDC_PW1         1302
 #define IDC_PW2         1303
 #define IDC_PW2_LABEL   1304
+
+#define IDC_FR_NOTE     1401
