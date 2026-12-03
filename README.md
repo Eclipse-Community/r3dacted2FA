@@ -6,6 +6,8 @@ If this triggers you, go ahead, rebuild the application, because I can't. Nobody
 
 A small TOTP (2FA code) app for Windows XP SP2 and later, with a plain native Win32 UI. You paste a secret key, give it a name, and the app shows the code.
 
+<img width="518" height="375" alt="image" src="https://github.com/user-attachments/assets/2a88d6cc-dc03-439b-abff-a567778f73ff" />
+
 ## Why the NTP check
 
 TOTP codes depend on the clock. On machines where Windows time sync is turned off, the clock drifts and the codes stop working. On launch r3dacted2FA asks an NTP server for the correct time. It measures how far off the local clock is and applies that offset to the codes. **It never changes the system clock**, so it needs no admin rights.
@@ -53,6 +55,8 @@ On first launch the app asks how to protect your accounts. The choice also decid
 ## r3dacted Time Sync (companion app)
 
 `r3dactedTimeSync.exe` is a small replacement for Windows time sync, for PCs where the Windows Time service is off or doesn't work. Unlike r3dacted2FA, it **does set the system clock**, so it needs admin rights.
+
+<img width="456" height="399" alt="image" src="https://github.com/user-attachments/assets/bbbbc739-0467-428a-b044-8b8ad211565a" />
 
 Run it to open the settings window:
 
