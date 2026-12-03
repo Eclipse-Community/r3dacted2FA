@@ -40,6 +40,25 @@ Pick one in Settings. Switching re-saves `accounts.dat` straight away.
 - **Master password**: the file is encrypted with AES-256-CTR. The key comes from your password via PBKDF2-HMAC-SHA1 (300,000 iterations, random salt), and an HMAC-SHA1 detects tampering. It works on any PC, and the app asks for the password at every start. If you forget the password, the accounts can't be recovered.
 - **None**: secrets are saved as plain text. Anyone who can read the file can generate your codes. The app warns you before switching to this.
 
+## r3dacted Time Sync (companion app)
+
+`r3dactedTimeSync.exe` is a small replacement for Windows time sync, for PCs where the Windows Time service is off or doesn't work. Unlike r3dacted2FA, it **does set the system clock**, so it needs admin rights.
+
+Run it to open the settings window:
+
+- **NTP servers**: same format as r3dacted2FA, default `gateway, pool.ntp.org, time.nist.gov`.
+- **Sync every N minutes** (1 to 1439, default 480 = 8 hours; a PC clock usually drifts only a few seconds a day) and **Also sync when Windows starts**.
+- **Install / Update** copies the program to `Program Files\r3dactedTimeSync`, saves `settings.ini` there, creates a scheduled task that runs `r3dactedTimeSync.exe /sync` as SYSTEM, adds a Start menu shortcut, and starts a first sync right away. Click it again after changing settings.
+- **Sync now** syncs once from the window. **Uninstall** removes the task, shortcut and files.
+- The status box shows the install state, the time zone, whether the Windows Time service is running, and the last lines of `sync.log`.
+
+Each sync tries the servers up to 6 times, 10 s apart, because at startup the network may need a moment. If the clock is off by 50 ms or more, it is set; every result goes into `sync.log` next to the exe.
+
+- The clock is set in UTC, so **the Windows time zone must be right**. A wrong time zone gives the right UTC but a wrong local time.
+- On Vista and later it is one task (`r3dactedTimeSync`) with both triggers. It also runs on battery and catches up on runs missed while the PC was off. On XP, Task Scheduler 1.0 allows one trigger per task, so startup sync is a second task, `r3dactedTimeSync-Startup`.
+- If the Windows Time service is also running and syncing, the two may both adjust the clock. That's harmless as long as both are right.
+- A firewall must allow outbound UDP port 123 for `r3dactedTimeSync.exe`. Install starts a sync immediately so any firewall prompt shows up while you're there.
+
 ## Building
 
 Requirements: VS2017 Build Tools with **Windows XP support for C++** (the v141_xp toolset and Windows 7.1A SDK).
@@ -48,6 +67,6 @@ Requirements: VS2017 Build Tools with **Windows XP support for C++** (the v141_x
 build.bat
 ```
 
-The icon is white "2FA" pixel art on a red rounded badge, drawn on a 16×16 grid stored in `tools\make_icon.ps1`. Running that script regenerates `assets\icon.svg` and `src\r3dacted2fa.ico` (sizes 16/32/48/64 as XP-compatible bitmaps, plus a 256 PNG).
+The icons are white pixel-art letters on a red rounded badge ("2FA" and "NTP"), drawn on 16×16 grids stored in `tools\make_icon.ps1`. Running that script regenerates `assets\icon.svg`, `src\r3dacted2fa.ico`, `assets\timesync.svg` and `timesync\timesync.ico` (sizes 16/32/48/64 as XP-compatible bitmaps, plus a 256 PNG).
 
-The output is `build\r3dacted2FA.exe`: a single x86 exe with the static CRT, subsystem 5.01, and `/arch:IA32` so it also runs on CPUs without SSE2.
+The output is `build\r3dacted2FA.exe` and `build\r3dactedTimeSync.exe`: single x86 exes with the static CRT, subsystem 5.01, and `/arch:IA32` so they also run on CPUs without SSE2.
