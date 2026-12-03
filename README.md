@@ -1,6 +1,10 @@
 # r3dacted2FA
 
-A small TOTP (2FA code) app for Windows XP SP3 and later, with a plain native Win32 UI and no QR codes. You paste a secret key, give it a name, and the app shows the code.
+This is my first foray into creating an application built completely with AI, in this case, Claude Opus 5.5. I have tested this fairly well and I don't think there is any way to mess it up without immediately catching an error, so I'd call it good enough™.
+
+If this triggers you, go ahead, rebuild the application, because I can't. Nobody else wanted to build it for me the times I've asked for someone, anyone, to make it before. So if you want no AI, you're going to have to do it yourself.
+
+A small TOTP (2FA code) app for Windows XP SP2 and later, with a plain native Win32 UI. You paste a secret key, give it a name, and the app shows the code.
 
 ## Why the NTP check
 
@@ -13,9 +17,9 @@ TOTP codes depend on the clock. On machines where Windows time sync is turned of
 
 Set your servers in **Settings**. Separate them with commas; they are tried in order. Each one can be `host`, `host:port`, an IPv4 address or `[IPv6]:port`. The defaults are `gateway, pool.ntp.org, time.nist.gov`.
 
-The special entry `gateway` means the PC's default gateway (your router), looked up again at each sync. Many routers run an NTP server, which is fast and keeps the request on your LAN. The gateway gets a short 400 ms timeout, so a router without NTP adds less than a second before the public servers are tried. Inside a VM with NAT, the gateway is the hypervisor's virtual router, not your real one. In that case, enter the real router's IP instead. You can also edit the fallback offset there (in seconds; decimals are allowed).
+The special entry `gateway` means the PC's default gateway (your router), looked up again at each sync. Some routers may run an NTP server, which is fast and keeps the request on your LAN. The gateway gets a short 400 ms timeout, so a router without NTP adds less than a second before the public servers are tried. Inside a VM with NAT, the gateway is the hypervisor's virtual router, not your real one. In that case, it will not work there and fall back to a public ntp server. You can also edit the fallback offset there (in seconds; decimals are allowed).
 
-If a firewall (COMODO etc.) asks, allow outbound UDP port 123 for `r3dacted2FA.exe`. A rebuilt exe may need allowing again.
+If a firewall (COMODO, etc.) asks, allow outbound UDP port 123 for `r3dacted2FA.exe`.
 
 ## Usage
 
