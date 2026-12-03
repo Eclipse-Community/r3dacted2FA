@@ -1,0 +1,8 @@
+build/
+accounts.dat
+accounts.dat.tmp
+settings.ini
+*.obj
+*.res
+*.pdb
+*.ilk
