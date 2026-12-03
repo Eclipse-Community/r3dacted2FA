@@ -35,8 +35,15 @@ if errorlevel 1 goto fail
 cl %CFLAGS% /Fobuild\ /Febuild\r3dacted2FA.exe src\main.c src\totp.c src\ntp.c src\storage.c src\aes.c build\r3dacted2fa.res /link /SUBSYSTEM:WINDOWS,5.01 /OSVERSION:5.1 /DYNAMICBASE /NXCOMPAT /OPT:REF /OPT:ICF %LIBS%
 if errorlevel 1 goto fail
 
+rem Companion app: sets the system clock from NTP on a schedule (shares ntp.c).
+if not exist build\timesync mkdir build\timesync
+rc /nologo /fo build\timesync\timesync.res timesync\timesync.rc
+if errorlevel 1 goto fail
+cl %CFLAGS% /Isrc /Fobuild\timesync\ /Febuild\r3dactedTimeSync.exe timesync\main.c src\ntp.c build\timesync\timesync.res /link /SUBSYSTEM:WINDOWS,5.01 /OSVERSION:5.1 /DYNAMICBASE /NXCOMPAT /OPT:REF /OPT:ICF user32.lib gdi32.lib comctl32.lib ws2_32.lib iphlpapi.lib shell32.lib advapi32.lib ole32.lib uuid.lib kernel32.lib
+if errorlevel 1 goto fail
+
 echo.
-echo Built build\r3dacted2FA.exe
+echo Built build\r3dacted2FA.exe and build\r3dactedTimeSync.exe
 exit /b 0
 
 :novs
